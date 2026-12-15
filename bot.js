@@ -1,4 +1,4 @@
-// bot.js — บอทคำสั่ง ! พร้อมเมนูปุ่ม (บอทนี้ไม่ได้ให้ยศ การให้ยศทำผ่านหน้าเว็บ /role)
+// bot.js — บอทคำสั่ง ! พร้อมเมนูปุ่ม (ปุ่มรับยศ: ถ้าให้ไปอ่านกฏอีกรอบ บอทจะให้ยศอัตโนมัติหลังผ่านไป 5 วินาที)
 require('dotenv').config();
 const {
   Client, GatewayIntentBits, Events, EmbedBuilder,
@@ -8,10 +8,11 @@ const {
 const path = require('path');
 const fs = require('fs');
 
-const env = k => (process.env[k] || '').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').replace(/^["']+|["']+$/g, '');  // ตัดช่องว่าง/อักขระล่องหน/เครื่องหมายคำพูดออก
+const env = k => (process.env[k] || '').trim();
 const BOT_TOKEN = env('BOT_TOKEN');
 const GUILD_ID = env('GUILD_ID');
 const STAFF_ROLE_ID = env('STAFF_ROLE_ID');            // (ไม่บังคับ) ยศทีมงานที่จะเห็นห้อง Ticket
+const CLAIM_ROLE_ID = env('CLAIM_ROLE_ID');            // ยศที่จะให้อัตโนมัติ (บอทต้องมีสิทธิ์ Manage Roles และยศบอทต้องอยู่สูงกว่ายศนี้)
 const TICKET_CATEGORY_ID = env('TICKET_CATEGORY_ID');  // (ไม่บังคับ) หมวดหมู่ที่จะสร้างห้อง Ticket
 
 // ================= ตั้งค่า (แก้ตรงนี้) =================
@@ -24,14 +25,14 @@ const COLOR = 0xd8b76a;
 // ใช้ 'local:ชื่อไฟล์.gif' เพื่อส่งไฟล์จากโฟลเดอร์ img ที่อยู่ข้าง bot.js
 // หมายเหตุ: ลิงก์ pin.it เป็นลิงก์หน้า Pinterest ไม่ใช่ไฟล์รูป ใช้แสดงในเมนูไม่ได้
 const IMAGES = {
-  claim: '/img/claim.jpg',  // !รับยศ
-  serverRole: 'local:server.gif',  // !กฏเซิฟเวอร์รับยศ  (รูปจาก https://pin.it/3ON2gJMvR)
-  server: 'local:server.gif',    // !กฏเซิฟเวอร์ (ไฟล์ img/server.gif)
-  country: 'local:country.gif',  // !กฏประเทศ    (ไฟล์ img/country.gif)
-  gang: 'local:gang.gif',        // !กฏแก๊งค์    (ไฟล์ img/gang.gif)
-  welcome: 'local:welcome.gif',  // ระบบคนเข้า   (ไฟล์ img/welcome.gif)
-  leave: 'local:leave.gif',      // ระบบคนออก    (ไฟล์ img/leave.gif)
-  ticket: 'local:ticket.gif'     // เมนู Ticket  (ไฟล์ img/ticket.gif)
+  claim: 'local:claim.jpg',               // !รับยศ
+  serverRole: 'local:rule-server.gif',    // !กฏเซิฟเวอร์รับยศ
+  server: 'local:rule-server.gif',        // !กฏเซิฟเวอร์
+  country: 'local:rule-country.gif',      // !กฏประเทศ
+  gang: 'local:rule-gang.gif',            // !กฏแก๊งค์
+  welcome: 'local:welcome.gif',           // ระบบคนเข้า
+  leave: 'local:leave.gif',               // ระบบคนออก
+  ticket: 'local:ticket.gif'              // เมนู Ticket
 };
 
 const LINKS = {
@@ -78,13 +79,16 @@ const buttons = (...defs) => new ActionRowBuilder().addComponents(
   defs.map(([id, label, style]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style))
 );
 
-const claimMenu = () => ({
-  embeds: [withImage(
-    new EmbedBuilder().setColor(COLOR).setTitle('🎖️ รับยศ Saling Taek').setDescription('กดปุ่มด้านล่างเพื่อรับยศ'),
-    IMAGES.claim
-  )],
-  components: [buttons(['claim:start', 'รับยศ', ButtonStyle.Primary])]
-});
+const claimMenu = () => {
+  const { url, file } = imageInfo(IMAGES.claim);
+  const embed = new EmbedBuilder().setColor(COLOR).setTitle('🎖️ รับยศ Saling Taek').setDescription('กดปุ่มด้านล่างเพื่อรับยศ');
+  if (url) embed.setImage(url);
+  return {
+    embeds: [embed],
+    files: file ? [file] : [],
+    components: [buttons(['claim:start', 'รับยศ', ButtonStyle.Primary])]
+  };
+};
 
 // ชื่อคำสั่ง (หลังเครื่องหมาย !) -> เมนู
 const MENUS = {
@@ -114,8 +118,40 @@ MENUS['กฏแก๊งก์'] = MENUS['กฏแก๊งค์'];
 // ให้ ฎ/ฏ และ เซิร์ฟ/เซิฟ ใช้แทนกันได้ และตัดช่องว่าง
 const norm = s => s.normalize('NFC').replace(/ฎ/g, 'ฏ').replace(/เซิร์ฟเวอร์/g, 'เซิฟเวอร์').replace(/\s+/g, '');
 
-// ---------- ขั้นตอนถาม "อ่านกฏรึยัง?" (ตอบแบบเห็นคนเดียว ไม่ให้ยศ) ----------
+// ---------- ขั้นตอนถาม "อ่านกฏรึยัง?" (ตอบแบบเห็นคนเดียว) ----------
 const S = ButtonStyle;
+const CLAIM_DELAY_MS = 5000;        // ให้ยศหลังจากผ่านไป 5 วินาที
+const pendingClaims = new Set();    // กันกดซ้ำจนให้ยศหลายรอบ
+
+// ส่งข้อความให้ไปอ่านกฏ แล้วให้ยศอัตโนมัติหลัง 5 วินาที
+async function sendToReadThenGiveRole(i, text) {
+  const canGive = !!CLAIM_ROLE_ID;
+  await i.update({
+    content: `${text}\n${RULES_CHANNEL}`,
+    components: []
+  });
+  if (!canGive) return void console.error('ยังไม่ได้ตั้ง CLAIM_ROLE_ID ใน Environment จึงไม่ให้ยศ');
+  if (pendingClaims.has(i.user.id)) return;
+  pendingClaims.add(i.user.id);
+
+  setTimeout(async () => {
+    try {
+      const member = await i.guild.members.fetch(i.user.id);
+      if (member.roles.cache.has(CLAIM_ROLE_ID)) {
+        await i.editReply({ content: 'คุณมียศนี้อยู่แล้ว ✅', components: [] });
+      } else {
+        await member.roles.add(CLAIM_ROLE_ID, 'รับยศอัตโนมัติผ่านปุ่มรับยศ');
+        await i.editReply({ content: `✅ ให้ยศ <@&${CLAIM_ROLE_ID}> เรียบร้อยแล้ว\n${RULES_CHANNEL}`, components: [] });
+      }
+    } catch (e) {
+      console.error('ให้ยศไม่สำเร็จ:', e.message);
+      await i.editReply({ content: 'ให้ยศไม่สำเร็จ แจ้งแอดมินให้ตรวจสิทธิ์ Manage Roles และลำดับยศของบอท', components: [] }).catch(() => {});
+    } finally {
+      pendingClaims.delete(i.user.id);
+    }
+  }, CLAIM_DELAY_MS);
+}
+
 async function handleClaim(i) {
   switch (i.customId) {
     case 'claim:start':
@@ -130,16 +166,16 @@ async function handleClaim(i) {
         components: [buttons(['claim:sure', 'แน่ใจ', S.Success], ['claim:notread', 'ยังไม่ได้อ่าน', S.Danger])]
       });
     case 'claim:notread':
-      return i.update({ content: `งั้นไปอ่านก่อน เดี๋ยวให้ยศ\n${RULES_CHANNEL}`, components: [] });
+      return sendToReadThenGiveRole(i, 'งั้นไปอ่านก่อน เดี๋ยวให้ยศ');
     case 'claim:sure':
       return i.update({
         content: 'ให้พูดใหม่อ่านกฏรึยัง?',
         components: [buttons(['claim:notread2', 'เออยังไม่อ่าน', S.Danger], ['claim:really', 'อ่านแล้วจริงๆ', S.Success])]
       });
     case 'claim:notread2':
-      return i.update({ content: `งั้นก็ไปอ่านซะ เดี๋ยวให้ยศ\n${RULES_CHANNEL}`, components: [] });
+      return sendToReadThenGiveRole(i, 'งั้นก็ไปอ่านซะ เดี๋ยวให้ยศ');
     case 'claim:really':
-      return i.update({ content: `งั้นไปอ่านอีกรอบให้เข้าใจไป เสร็จแล้วเดี๋ยวให้ยศเอง\n${RULES_CHANNEL}`, components: [] });
+      return sendToReadThenGiveRole(i, 'งั้นไปอ่านอีกรอบให้เข้าใจไป เสร็จแล้วเดี๋ยวให้ยศเอง');
   }
 }
 
