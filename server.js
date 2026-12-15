@@ -4,20 +4,17 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 
-const env = k => (process.env[k] || '').trim();
+const env = k => (process.env[k] || '').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').replace(/^["']+|["']+$/g, '');  // ตัดช่องว่าง/อักขระล่องหน/เครื่องหมายคำพูดออก
 const CLIENT_ID = env('CLIENT_ID');
 const CLIENT_SECRET = env('CLIENT_SECRET');
 const BOT_TOKEN = env('BOT_TOKEN');
 const GUILD_ID = env('GUILD_ID');
 const ROLE_ID = env('ROLE_ID');
-const BASE_URL = env('BASE_URL').replace(/\/+$/, '');   // ตัด / ท้ายออกให้อัตโนมัติ
+let BASE_URL = env('BASE_URL');
+try { BASE_URL = new URL(BASE_URL).origin; } catch { BASE_URL = BASE_URL.replace(/\/+$/, ''); }  // เหลือแค่ https://โดเมน (ตัด /role ฯลฯ ออก)
 const PORT = env('PORT') || 3000;
 const REDIRECT = `${BASE_URL}/callback`;
 const API = 'https://discord.com/api/v10';
-const UA = { 'User-Agent': `DiscordBot (${BASE_URL || 'https://example.com'}, 1.0)` };   // Discord ต้องการ User-Agent แบบนี้
-// อ่าน response แบบไม่พัง (ถ้าโดน Cloudflare/Discord บล็อกจะได้ข้อความ ไม่ใช่ JSON)
-const readJson = async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return { code: 0, message: t.slice(0, 200) }; } };
-const isBlocked = o => /blocked from accessing|rate limit|1015|cloudflare/i.test(typeof o === 'string' ? o : JSON.stringify(o || ''));
 const app = express();
 
 const missing = ['CLIENT_ID', 'CLIENT_SECRET', 'BOT_TOKEN', 'GUILD_ID', 'ROLE_ID', 'BASE_URL'].filter(k => !env(k));
@@ -38,7 +35,7 @@ const checkState = st => {
   return Date.now() - parseInt(parts[0], 36) < 10 * 60 * 1000;   // หมดอายุ 10 นาที
 };
 
-app.get('/health', (req, res) => res.send('ok v5 role+bot'));
+app.get('/health', (req, res) => res.send('ok v4 role+bot'));
 app.use('/img', express.static(path.join(__dirname, 'img')));
 app.get('/img/:name', (req, res, next) => {
   const name = path.basename(req.params.name);
@@ -55,14 +52,14 @@ app.get('/diag', async (req, res) => {
   const out = { missingEnv: missing, redirect_uri_ที่ต้องใส่ใน_Discord: REDIRECT };
   if (missing.length) return res.json(out);
   try {
-    const h = { Authorization: `Bot ${BOT_TOKEN}`, ...UA };
-    const me = await fetch(`${API}/users/@me`, { headers: h }).then(readJson);
-    if (!me.id) { out.bot = isBlocked(me) ? 'Discord บล็อก IP ของ Render ชั่วคราว (rate limit) ไม่ใช่โทเคนผิด รอสักพักแล้วเปิดใหม่' : 'BOT_TOKEN ใช้ไม่ได้ (ผิดหรือถูก reset)'; out.detail = me; return res.json(out); }
+    const h = { Authorization: `Bot ${BOT_TOKEN}` };
+    const me = await fetch(`${API}/users/@me`, { headers: h }).then(r => r.json());
+    if (!me.id) { out.bot = 'BOT_TOKEN ใช้ไม่ได้ (ผิดหรือถูก reset)'; out.detail = me; return res.json(out); }
     out.bot = `${me.username} (ok)`;
     out.client_id_ตรงกับบอท = me.id === CLIENT_ID;
     const [member, roles] = await Promise.all([
-      fetch(`${API}/guilds/${GUILD_ID}/members/${me.id}`, { headers: h }).then(readJson),
-      fetch(`${API}/guilds/${GUILD_ID}/roles`, { headers: h }).then(readJson)
+      fetch(`${API}/guilds/${GUILD_ID}/members/${me.id}`, { headers: h }).then(r => r.json()),
+      fetch(`${API}/guilds/${GUILD_ID}/roles`, { headers: h }).then(r => r.json())
     ]);
     if (!member.roles) { out.guild = 'บอทไม่ได้อยู่ในเซิร์ฟ หรือ GUILD_ID ผิด'; out.detail = member; return res.json(out); }
     if (!Array.isArray(roles)) { out.roles = 'ดึงรายชื่อยศไม่ได้'; out.detail = roles; return res.json(out); }
@@ -99,21 +96,19 @@ app.get('/callback', async (req, res) => {
   }
   try {
     const token = await fetch(`${API}/oauth2/token`, {
-      method: 'POST', headers: UA,
+      method: 'POST',
       body: new URLSearchParams({ client_id: CLIENT_ID, client_secret: CLIENT_SECRET, grant_type: 'authorization_code', code, redirect_uri: REDIRECT })
-    }).then(readJson);
-    if (!token.access_token && isBlocked(token)) { console.error('Discord บล็อก IP (rate limit):', JSON.stringify(token)); return done('ratelimit'); }
+    }).then(r => r.json());
     if (!token.access_token) { console.error('แลก token ไม่สำเร็จ:', JSON.stringify(token), '| REDIRECT =', REDIRECT); return done('oauth'); }
-    const user = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${token.access_token}`, ...UA } }).then(readJson);
-    if (!user.id) { console.error('ดึง user ไม่สำเร็จ:', JSON.stringify(user)); return done(isBlocked(user) ? 'ratelimit' : 'error'); }
+    const user = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${token.access_token}` } }).then(r => r.json());
+    if (!user.id) { console.error('ดึง user ไม่สำเร็จ:', JSON.stringify(user)); return done('error'); }
 
     const r = await fetch(`${API}/guilds/${GUILD_ID}/members/${user.id}/roles/${ROLE_ID}`, {
-      method: 'PUT', headers: { Authorization: `Bot ${BOT_TOKEN}`, 'X-Audit-Log-Reason': 'Accepted rules on website', ...UA }
+      method: 'PUT', headers: { Authorization: `Bot ${BOT_TOKEN}`, 'X-Audit-Log-Reason': 'Accepted rules on website' }
     });
     if (r.status === 204) return done('ok');
     const body = await r.text();
     console.error('Add role failed', r.status, body);
-    if (r.status === 429 || isBlocked(body)) return done('ratelimit');
     let code2 = 0; try { code2 = JSON.parse(body).code; } catch {}
     if (code2 === 10007) return done('notmember');
     if (code2 === 50013 || r.status === 403) return done('perm');
