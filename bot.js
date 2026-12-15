@@ -17,7 +17,7 @@ const TICKET_CATEGORY_ID = env('TICKET_CATEGORY_ID');  // (ไม่บังค
 
 // ================= ตั้งค่า (แก้ตรงนี้) =================
 const SITE = 'https://saling-taek-37jo.onrender.com';
-const RULES_CHANNEL = 'https://discord.com/channels/1581984185898242150/1581991420976435282';
+const RULES_CHANNEL = 'https://discord.com/channels/1581984185898242150/1582117561145761904';
 const COLOR = 0xd8b76a;
 
 // ภาพตกแต่งในเมนู: ใส่ "ลิงก์ตรงของรูป" (ลงท้าย .jpg .png .webp)
