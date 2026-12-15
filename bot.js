@@ -26,10 +26,10 @@ const COLOR = 0xd8b76a;
 // หมายเหตุ: ลิงก์ pin.it เป็นลิงก์หน้า Pinterest ไม่ใช่ไฟล์รูป ใช้แสดงในเมนูไม่ได้
 const IMAGES = {
   claim: 'local:claim.jpg',               // !รับยศ
-  serverRole: 'local:rule-server.gif',    // !กฏเซิฟเวอร์รับยศ
-  server: 'local:rule-server.gif',        // !กฏเซิฟเวอร์
-  country: 'local:rule-country.gif',      // !กฏประเทศ
-  gang: 'local:rule-gang.gif',            // !กฏแก๊งค์
+  serverRole: 'local:server.gif',    // !กฏเซิฟเวอร์รับยศ
+  server: 'local:server.gif',        // !กฏเซิฟเวอร์
+  country: 'local:country.gif',      // !กฏประเทศ
+  gang: 'local:gang.gif',            // !กฏแก๊งค์
   welcome: 'local:welcome.gif',           // ระบบคนเข้า
   leave: 'local:leave.gif',               // ระบบคนออก
   ticket: 'local:ticket.gif'              // เมนู Ticket
@@ -39,6 +39,16 @@ const LINKS = {
   country: 'https://agent-6b1fe7725b4563737db4--superb-cendol-0e0f77.netlify.app/',
   gang: 'https://agent-6b1ff7fb9d52983a8fb4--superb-cendol-0e0f77.netlify.app/saling-taek/'
 };
+
+// ---------- ระบบ !ส่งdm (ปิดเซิร์ฟ + ส่ง DM แจ้งย้าย) ----------
+const DM_GUILD_ID = '1457015951395389557';          // เซิร์ฟที่จะใช้คำสั่ง !ส่งdm
+const DM_MEMBER_ROLE_ID = '1457023094727245844';    // ยศสมาชิกที่จะถูกปิดไม่ให้เห็นห้อง
+const DM_EXCLUDE_IDS = new Set(['1306554575829995593']); // ห้ามส่ง DM หาเด็ดขาด
+const DM_TEXT =
+  'ขออภัยในความไม่สะดวก Discord Lopez Server นี้ได้ปิดลงแล้ว ขออณุญาตแจ้งให้ทราบว่าทางเราได้ทำการย้าย Server ไปที่ Server Saling  taek ' +
+  'หากท่านประสงค์ต้องการที่จะเข้าร่วม สามารถกดเข้าร่วมได้เลย\n' +
+  'https://discord.gg/prZtZmYntS';
+let dmBroadcastRunning = false;
 // =======================================================
 
 const imageUrl = v => (!v ? null : v.startsWith('http') ? v : v.startsWith('/') ? SITE + v : null);
@@ -120,7 +130,7 @@ const norm = s => s.normalize('NFC').replace(/ฎ/g, 'ฏ').replace(/เซิ�
 
 // ---------- ขั้นตอนถาม "อ่านกฏรึยัง?" (ตอบแบบเห็นคนเดียว) ----------
 const S = ButtonStyle;
-const CLAIM_DELAY_MS = 60000 ;        // ให้ยศหลังจากผ่านไป 1​นาที
+const CLAIM_DELAY_MS = 60000;        // ให้ยศหลังจากผ่านไป 1 นาที
 const pendingClaims = new Set();    // กันกดซ้ำจนให้ยศหลายรอบ
 
 // ส่งข้อความให้ไปอ่านกฏ แล้วให้ยศอัตโนมัติหลัง 5 วินาที
@@ -399,6 +409,52 @@ if (!BOT_TOKEN) {
   bot.on(Events.MessageCreate, async msg => {
     try {
       if (msg.author.bot || !msg.guild || !msg.content.startsWith('!')) return;
+
+      // !ส่งdm — ปิดยศสมาชิกไม่ให้เห็นห้อง แล้วส่ง DM หาทุกคนในเซิร์ฟ (ยกเว้นคนที่ห้าม)
+      if (norm(msg.content.slice(1)).toLowerCase() === 'ส่งdm') {
+        if (msg.guild.id !== DM_GUILD_ID) return;
+        if (!msg.member?.permissions.has(PermissionFlagsBits.Administrator)) {
+          return void msg.reply('คำสั่งนี้ใช้ได้เฉพาะแอดมิน (ต้องมีสิทธิ์ Administrator)');
+        }
+        if (dmBroadcastRunning) return void msg.reply('กำลังส่ง DM อยู่ รอให้เสร็จก่อนนะ');
+        dmBroadcastRunning = true;
+        try {
+          const guild = msg.guild;
+
+          // 1) ปิดการเห็นห้องของยศสมาชิก
+          const role = guild.roles.cache.get(DM_MEMBER_ROLE_ID) || await guild.roles.fetch(DM_MEMBER_ROLE_ID);
+          if (!role) return void msg.reply('ไม่พบยศสมาชิก ตรวจสอบ ID อีกครั้ง');
+          await role.setPermissions(role.permissions.remove(PermissionFlagsBits.ViewChannel), 'ปิดเซิร์ฟ (!ส่งdm)');
+          // ห้องที่ตั้งสิทธิ์ "อนุญาตให้เห็น" เฉพาะยศนี้ไว้ -> เปลี่ยนเป็นห้าม
+          let chFixed = 0;
+          for (const ch of guild.channels.cache.values()) {
+            const ow = ch.permissionOverwrites?.cache.get(role.id);
+            if (ow && ow.allow.has(PermissionFlagsBits.ViewChannel)) {
+              await ch.permissionOverwrites.edit(role, { ViewChannel: false }).catch(e => console.error('แก้สิทธิ์ห้องไม่สำเร็จ:', ch.name, e.message));
+              chFixed++;
+            }
+          }
+          await msg.reply(`ปิดยศ ${role.name} ไม่ให้เห็นห้องแล้ว ✅ (แก้สิทธิ์รายห้อง ${chFixed} ห้อง)\nกำลังส่ง DM...`);
+
+          // 2) ส่ง DM
+          const members = await guild.members.fetch();
+          let ok = 0, fail = 0, skipped = 0;
+          for (const m of members.values()) {
+            if (m.user.bot || DM_EXCLUDE_IDS.has(m.id)) { skipped++; continue; }
+            try { await m.send(DM_TEXT); ok++; }
+            catch { fail++; }   // ปิดรับ DM หรือบล็อกบอท
+            await new Promise(r => setTimeout(r, 1500)); // กัน rate limit
+          }
+          await msg.channel.send(`ส่ง DM เสร็จแล้ว ✅\nสำเร็จ ${ok} • ส่งไม่ได้ ${fail} • ข้าม ${skipped}`);
+        } catch (e) {
+          console.error('!ส่งdm ผิดพลาด:', e.message);
+          msg.reply('เกิดข้อผิดพลาด: ' + e.message).catch(() => {});
+        } finally {
+          dmBroadcastRunning = false;
+        }
+        return;
+      }
+
       if (GUILD_ID && msg.guild.id !== GUILD_ID) return;
 
       // คำสั่งแอดมิน (ต้องมีสิทธิ์ Manage Server)
