@@ -120,7 +120,7 @@ const norm = s => s.normalize('NFC').replace(/ฎ/g, 'ฏ').replace(/เซิ�
 
 // ---------- ขั้นตอนถาม "อ่านกฏรึยัง?" (ตอบแบบเห็นคนเดียว) ----------
 const S = ButtonStyle;
-const CLAIM_DELAY_MS = 30000;        // ให้ยศหลังจากผ่านไป 5 วินาที
+const CLAIM_DELAY_MS = 60000 ;        // ให้ยศหลังจากผ่านไป 1​นาที
 const pendingClaims = new Set();    // กันกดซ้ำจนให้ยศหลายรอบ
 
 // ส่งข้อความให้ไปอ่านกฏ แล้วให้ยศอัตโนมัติหลัง 5 วินาที
