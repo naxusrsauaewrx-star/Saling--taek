@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>กฎเซิร์ฟเวอร์ Saling Taek | รับยศ</title>
 <meta name="description" content="กฎของเซิร์ฟเวอร์ Discord Saling Taek อ่านกฎให้ครบแล้วกดรับยศในเซิร์ฟเวอร์ ปุ่มรับยศใช้การยืนยันตัวตนของ Discord ไม่ขอรหัสผ่าน">
+<meta property="og:type" content="website">
+<meta property="og:title" content="กฎเซิร์ฟเวอร์ Saling Taek | รับยศ">
+<meta property="og:description" content="อ่านกฎให้ครบ แล้วกดรับยศที่ท้ายหน้า ใช้การยืนยันตัวตนของ Discord ไม่ขอรหัสผ่าน">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+Thai+Looped:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#000;--panel:#0d0d10;--line:#26262c;--text:#e9e7e2;--dim:#9a978f;--gold:#d8b76a;--red:#e06a6a;color-scheme:dark}
@@ -25,10 +31,11 @@ li{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:26px 0;border-bo
 .num{font-size:2.2rem;line-height:1.2;color:var(--gold)}
 h3{font-size:1.2rem}
 li p{color:var(--dim)}
+li p a{color:var(--gold)}
 .penalty{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
 .penalty div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 6px}
 .penalty div:last-of-type{border-color:var(--red);color:var(--red)}
-.note{color:var(--red);margin-top:14px;text-align:center}
+.penalty-note{color:var(--red);margin-top:14px;text-align:center}
 #claim{margin-top:72px;text-align:center;padding:40px 22px;border:1px solid var(--line);border-radius:18px;background:radial-gradient(circle at 50% 0,#2a2314,var(--panel) 70%);transition:border-color .5s,box-shadow .5s}
 #claim.open{border-color:var(--gold);box-shadow:0 0 40px #d8b76a33}
 .note{margin:22px auto 0;max-width:520px;text-align:left;padding:16px 20px;border:1px solid var(--line);border-radius:12px;background:#0a0a0d;font-size:.92rem;line-height:1.7;color:var(--dim)}
@@ -39,6 +46,7 @@ button:hover:enabled{filter:brightness(1.15)}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 button:disabled{background:transparent;color:var(--dim);border-color:var(--line);cursor:not-allowed}
 #msg{margin-top:16px;min-height:1.8em}
+.nojs{margin-top:16px;color:var(--red)}
 @media(prefers-reduced-motion:reduce){h1{animation:none}html{scroll-behavior:auto}}
 </style>
 </head>
@@ -62,25 +70,24 @@ button:disabled{background:transparent;color:var(--dim);border-color:var(--line)
 <li><span class="num">7</span><div><h3>ห้ามหลอกลวง ⚠️</h3><p>ห้ามส่งลิงก์อันตราย ไฟล์ไวรัส สแกม หรือแอบอ้างเป็นแอดมินและคนอื่น</p></div></li>
 <li><span class="num">8</span><div><h3>มารยาทในห้องเสียง 🎙️</h3><p>ห้ามตะโกน เปิดเสียงรบกวน หรืออัดเสียงคนอื่นโดยไม่ได้รับอนุญาต</p></div></li>
 <li><span class="num">9</span><div><h3>เลี่ยงประเด็นดราม่า 🔥</h3><p>หลีกเลี่ยงการถกเรื่องการเมืองหรือศาสนาที่ทำให้ทะเลาะกัน มีปัญหาให้แจ้งแอดมิน</p></div></li>
-<li><span class="num">10</span><div><h3>ทำตามกฎของ Discord ✅</h3><p>สมาชิกต้องอายุ 13 ปีขึ้นไป และปฏิบัติตาม Terms of Service และ Community Guidelines</p></div></li>
+<li><span class="num">10</span><div><h3>ทำตามกฎของ Discord ✅</h3><p>สมาชิกต้องอายุ 13 ปีขึ้นไป และปฏิบัติตาม <a href="https://discord.com/terms" target="_blank" rel="noopener">Terms of Service</a> และ <a href="https://discord.com/guidelines" target="_blank" rel="noopener">Community Guidelines</a></p></div></li>
 </ol>
 
-<h2>🔫 การเข้าแก๊งค์</h2>
-<ol><li><span class="num">11</span><div><h3>สมัครเข้าแก๊งค์ผ่าน Ticket เท่านั้น 🎫</h3><p>หากต้องการเข้าแก๊งค์ ให้กดเปิด Ticket เพื่อติดต่อเท่านั้น ไม่รับสมัครผ่าน DM หรือแชทในห้องอื่น</p></div></li></ol>
+<h2>🔫 การเข้าแก๊ง</h2>
+<ol><li><span class="num">11</span><div><h3>สมัครเข้าแก๊งผ่าน Ticket เท่านั้น 🎫</h3><p>หากต้องการเข้าแก๊ง ให้กดเปิด Ticket เพื่อติดต่อเท่านั้น ไม่รับสมัครผ่าน DM หรือแชทในห้องอื่น</p></div></li></ol>
 
 <h2>⚖️ บทลงโทษ</h2>
 <div class="penalty">
   <div>ครั้งที่ 1<br>ตักเตือน</div><div>ครั้งที่ 2<br>Timeout</div><div>ครั้งที่ 3<br>เตะหรือแบน</div>
 </div>
-<p class="note">กรณีร้ายแรง แอดมินแบนได้ทันที</p>
+<p class="penalty-note">กรณีร้ายแรง แอดมินแบนได้ทันที</p>
 
 <section id="claim">
   <h2 style="margin:0">ยอมรับกฎและรับยศ</h2>
   <p>กดปุ่มแล้วยืนยันตัวตนด้วย Discord ระบบจะให้ยศทันที</p>
-  <div class="note">
-  </div>
   <button id="btn" disabled>เลื่อนให้สุดเพื่อปลดล็อก</button>
   <p id="msg" role="status"></p>
+  <noscript><p class="nojs">ต้องเปิด JavaScript เพื่อใช้ปุ่มรับยศ หรือแจ้งแอดมินให้ให้ยศแทน</p></noscript>
 </section>
 </main>
 <script>
@@ -112,21 +119,32 @@ if ('IntersectionObserver' in window) {
 }
 $('btn').onclick = () => { $('btn').disabled = true; $('btn').dataset.done = 1; location.href = '/claim'; };
 
+// กด Back กลับมา (bfcache) แล้วปุ่มไม่ค้าง
+addEventListener('pageshow', e => {
+  if (e.persisted && !new URLSearchParams(location.search).get('st')) {
+    const b = $('btn');
+    delete b.dataset.done;
+    b.disabled = true;      // ให้ unlock() ปลดตามตำแหน่งเลื่อนอีกครั้ง
+    b.textContent = 'เลื่อนให้สุดเพื่อปลดล็อก';
+    onScroll();
+  }
+});
+
 const texts = {
   ok: '✅ ได้รับยศแล้ว กลับไปที่ Discord ได้เลย',
   notmember: 'ยังไม่พบคุณในเซิร์ฟเวอร์ เข้า Saling Taek ก่อนแล้วกดใหม่',
   error: 'ให้ยศไม่สำเร็จ ลองกดใหม่ หรือแจ้งแอดมิน',
-  perm: 'บอทไม่มีสิทธิ์ให้ยศนี้ แจ้งแอดมินให้ย้ายยศบอทขึ้นเหนือยศที่จะให้',
-  config: 'ระบบตั้งค่าไม่ครบ แจ้งแอดมินให้เปิด /diag เพื่อตรวจ',
-  oauth: 'ยืนยันกับ Discord ไม่สำเร็จ (Redirect URI/Secret อาจไม่ตรง) แจ้งแอดมิน',
+  perm: 'ให้ยศไม่สำเร็จ กรุณาแจ้งแอดมิน',
+  config: 'ระบบยังตั้งค่าไม่เรียบร้อย กรุณาแจ้งแอดมิน',
+  oauth: 'ยืนยันกับ Discord ไม่สำเร็จ ลองกดใหม่ หรือแจ้งแอดมิน',
   expired: 'ลิงก์ยืนยันหมดอายุ กดรับยศใหม่อีกครั้ง',
   cancel: 'คุณยกเลิกการยืนยัน กดรับยศใหม่ได้เลย',
   ratelimit: 'Discord จำกัดการเรียกชั่วคราว (คนใช้เยอะ) รอสักครู่แล้วกดรับยศใหม่'
 };
-const status = new URLSearchParams(location.search).get('status');
-if (texts[status]) {
-  $('msg').textContent = texts[status];
-  if (status === 'ok') { $('btn').dataset.done = 1; $('btn').textContent = 'รับยศแล้ว'; $('claim').classList.add('open'); }
+const st = new URLSearchParams(location.search).get('status');
+if (texts[st]) {
+  $('msg').textContent = texts[st];
+  if (st === 'ok') { $('btn').dataset.done = 1; $('btn').textContent = 'รับยศแล้ว'; $('claim').classList.add('open'); }
   addEventListener('load', () => $('claim').scrollIntoView());
   history.replaceState(null, '', location.pathname);
 } else {
