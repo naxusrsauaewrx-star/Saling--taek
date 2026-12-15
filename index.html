@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>กฎเซิร์ฟเวอร์ Saling Taek</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+Thai+Looped:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--panel:#0d0d10;--line:#26262c;--text:#e9e7e2;--dim:#9a978f;--gold:#d8b76a;--red:#e06a6a;color-scheme:dark}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font:300 17px/1.8 "IBM Plex Sans Thai Looped",sans-serif}
+h1,h2,h3,.num{font-family:"Chakra Petch","IBM Plex Sans Thai Looped",sans-serif}
+#bar{position:fixed;top:0;left:0;height:3px;width:0;background:var(--gold);box-shadow:0 0 12px var(--gold);z-index:2}
+main{max-width:720px;margin:auto;padding:0 22px 80px}
+header{min-height:70vh;display:flex;flex-direction:column;justify-content:center;text-align:center}
+h1{font-size:clamp(3rem,13vw,6rem);line-height:1.05;background:linear-gradient(110deg,#777 10%,#fff 35%,var(--gold) 55%,#fff 75%,#777);background-size:220%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 7s linear infinite}
+@keyframes shine{to{background-position:-220%}}
+header p{color:var(--dim);margin-top:14px}
+header a{color:var(--gold);margin-top:40px}
+h2{color:var(--gold);margin:64px 0 8px;font-size:1.6rem}
+ol{list-style:none}
+li{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:26px 0;border-bottom:1px solid var(--line)}
+.num{font-size:2.2rem;line-height:1.2;color:var(--gold)}
+h3{font-size:1.2rem}
+li p{color:var(--dim)}
+.penalty{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}
+.penalty div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 6px}
+.penalty div:last-of-type{border-color:var(--red);color:var(--red)}
+.note{color:var(--red);margin-top:14px;text-align:center}
+@media(prefers-reduced-motion:reduce){h1{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<main>
+<header>
+  <h1>Saling Taek</h1>
+  <a href="#rules">เลื่อนลงเพื่ออ่านกฎ</a>
+</header>
+
+<h2 id="rules">📜 กฎเซิร์ฟเวอร์</h2>
+<ol>
+<li><span class="num">1</span><div><h3>ให้เกียรติกัน 🤝</h3><p>ห้ามด่าทอ คุกคาม บูลลี่ หรือเหยียดเชื้อชาติ ศาสนา เพศ และรูปร่างหน้าตา หยอกกันได้ แต่ถ้าอีกฝ่ายไม่โอเคต้องหยุด</p></div></li>
+<li><span class="num">2</span><div><h3>ห้ามสแปม 🚫</h3><p>ห้ามส่งข้อความ อิโมจิ หรือสติกเกอร์รัว ๆ และห้ามแท็ก @everyone, @here หรือแท็กคนอื่นโดยไม่จำเป็น</p></div></li>
+<li><span class="num">3</span><div><h3>ห้ามเนื้อหาไม่เหมาะสม 🔞</h3><p>ห้ามโพสต์สื่อลามก ภาพรุนแรงหรือสยดสยอง และเนื้อหาผิดกฎหมาย</p></div></li>
+<li><span class="num">4</span><div><h3>ใช้ห้องให้ถูกประเภท 📂</h3><p>คุย ส่งรูป หรือใช้คำสั่งบอท ให้ตรงกับห้องที่กำหนด</p></div></li>
+<li><span class="num">5</span><div><h3>ห้ามโฆษณา 📢</h3><p>ห้ามโปรโมตเซิร์ฟอื่น ขายของ หรือแปะลิงก์ชวน (รวมถึงทาง DM) ก่อนได้รับอนุญาตจากแอดมิน</p></div></li>
+<li><span class="num">6</span><div><h3>รักษาความเป็นส่วนตัว 🔒</h3><p>ห้ามเผยแพร่ข้อมูลส่วนตัว รูป หรือแชทของคนอื่นโดยที่เจ้าตัวไม่ยินยอม</p></div></li>
+<li><span class="num">7</span><div><h3>ห้ามหลอกลวง ⚠️</h3><p>ห้ามส่งลิงก์อันตราย ไฟล์ไวรัส สแกม หรือแอบอ้างเป็นแอดมินและคนอื่น</p></div></li>
+<li><span class="num">8</span><div><h3>มารยาทในห้องเสียง 🎙️</h3><p>ห้ามตะโกน เปิดเสียงรบกวน หรืออัดเสียงคนอื่นโดยไม่ได้รับอนุญาต</p></div></li>
+<li><span class="num">9</span><div><h3>เลี่ยงประเด็นดราม่า 🔥</h3><p>หลีกเลี่ยงการถกเรื่องการเมืองหรือศาสนาที่ทำให้ทะเลาะกัน มีปัญหาให้แจ้งแอดมิน</p></div></li>
+<li><span class="num">10</span><div><h3>ทำตามกฎของ Discord ✅</h3><p>สมาชิกต้องอายุ 13 ปีขึ้นไป และปฏิบัติตาม Terms of Service และ Community Guidelines</p></div></li>
+</ol>
+
+<h2>🔫 การเข้าแก๊งค์</h2>
+<ol><li><span class="num">11</span><div><h3>สมัครเข้าแก๊งค์ผ่าน Ticket เท่านั้น 🎫</h3><p>หากต้องการเข้าแก๊งค์ ให้กดเปิด Ticket เพื่อติดต่อเท่านั้น ไม่รับสมัครผ่าน DM หรือแชทในห้องอื่น</p></div></li></ol>
+
+<h2>⚖️ บทลงโทษ</h2>
+<div class="penalty">
+  <div>ครั้งที่ 1<br>ตักเตือน</div><div>ครั้งที่ 2<br>Timeout</div><div>ครั้งที่ 3<br>เตะหรือแบน</div>
+</div>
+<p class="note">กรณีร้ายแรง แอดมินแบนได้ทันที</p>
+
+</main>
+<script>
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+const bar = document.getElementById('bar');
+function onScroll(){
+  const max = document.documentElement.scrollHeight - innerHeight;
+  bar.style.width = (max > 0 ? Math.min(scrollY / max, 1) : 1) * 100 + '%';
+}
+addEventListener('scroll', onScroll, {passive:true});
+addEventListener('resize', onScroll);
+addEventListener('load', () => scrollTo(0, 0));
+onScroll();
+</script>
+</body>
+</html>
