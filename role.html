@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>กฎเซิร์ฟเวอร์ Saling Taek</title>
+<title>กฎเซิร์ฟเวอร์ Saling Taek | รับยศ</title>
+<meta name="description" content="กฎของเซิร์ฟเวอร์ Discord Saling Taek อ่านกฎให้ครบแล้วกดรับยศในเซิร์ฟเวอร์ ปุ่มรับยศใช้การยืนยันตัวตนของ Discord ไม่ขอรหัสผ่าน">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Sans+Thai+Looped:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#000;--panel:#0d0d10;--line:#26262c;--text:#e9e7e2;--dim:#9a978f;--gold:#d8b76a;--red:#e06a6a;color-scheme:dark}
@@ -30,6 +31,9 @@ li p{color:var(--dim)}
 .note{color:var(--red);margin-top:14px;text-align:center}
 #claim{margin-top:72px;text-align:center;padding:40px 22px;border:1px solid var(--line);border-radius:18px;background:radial-gradient(circle at 50% 0,#2a2314,var(--panel) 70%);transition:border-color .5s,box-shadow .5s}
 #claim.open{border-color:var(--gold);box-shadow:0 0 40px #d8b76a33}
+.note{margin:22px auto 0;max-width:520px;text-align:left;padding:16px 20px;border:1px solid var(--line);border-radius:12px;background:#0a0a0d;font-size:.92rem;line-height:1.7;color:var(--dim)}
+.note strong{display:block;color:var(--text);margin-bottom:4px}
+.note ul{margin-left:1.1em}
 button{margin-top:22px;font-size:1.15rem;font-weight:700;padding:14px 40px;border-radius:10px;border:1px solid var(--gold);background:var(--gold);color:#000;cursor:pointer}
 button:hover:enabled{filter:brightness(1.15)}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -73,6 +77,8 @@ button:disabled{background:transparent;color:var(--dim);border-color:var(--line)
 <section id="claim">
   <h2 style="margin:0">ยอมรับกฎและรับยศ</h2>
   <p>กดปุ่มแล้วยืนยันตัวตนด้วย Discord ระบบจะให้ยศทันที</p>
+  <div class="note">
+  </div>
   <button id="btn" disabled>เลื่อนให้สุดเพื่อปลดล็อก</button>
   <p id="msg" role="status"></p>
 </section>
