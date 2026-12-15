@@ -8,7 +8,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 
-const env = k => (process.env[k] || '').trim();
+const env = k => (process.env[k] || '').replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '').replace(/^["']+|["']+$/g, '');  // ตัดช่องว่าง/อักขระล่องหน/เครื่องหมายคำพูดออก
 const BOT_TOKEN = env('BOT_TOKEN');
 const GUILD_ID = env('GUILD_ID');
 const STAFF_ROLE_ID = env('STAFF_ROLE_ID');            // (ไม่บังคับ) ยศทีมงานที่จะเห็นห้อง Ticket
@@ -24,14 +24,14 @@ const COLOR = 0xd8b76a;
 // ใช้ 'local:ชื่อไฟล์.gif' เพื่อส่งไฟล์จากโฟลเดอร์ img ที่อยู่ข้าง bot.js
 // หมายเหตุ: ลิงก์ pin.it เป็นลิงก์หน้า Pinterest ไม่ใช่ไฟล์รูป ใช้แสดงในเมนูไม่ได้
 const IMAGES = {
-  claim: 'local:claim.jpg',               // !รับยศ
-  serverRole: 'local:rule-server.gif',    // !กฏเซิฟเวอร์รับยศ
-  server: 'local:rule-server.gif',        // !กฏเซิฟเวอร์
-  country: 'local:rule-country.gif',      // !กฏประเทศ
-  gang: 'local:rule-gang.gif',            // !กฏแก๊งค์
-  welcome: 'local:welcome.gif',           // ระบบคนเข้า
-  leave: 'local:leave.gif',               // ระบบคนออก
-  ticket: 'local:ticket.gif'              // เมนู Ticket
+  claim: '/img/claim.jpg',  // !รับยศ
+  serverRole: 'local:server.gif',  // !กฏเซิฟเวอร์รับยศ  (รูปจาก https://pin.it/3ON2gJMvR)
+  server: 'local:server.gif',    // !กฏเซิฟเวอร์ (ไฟล์ img/server.gif)
+  country: 'local:country.gif',  // !กฏประเทศ    (ไฟล์ img/country.gif)
+  gang: 'local:gang.gif',        // !กฏแก๊งค์    (ไฟล์ img/gang.gif)
+  welcome: 'local:welcome.gif',  // ระบบคนเข้า   (ไฟล์ img/welcome.gif)
+  leave: 'local:leave.gif',      // ระบบคนออก    (ไฟล์ img/leave.gif)
+  ticket: 'local:ticket.gif'     // เมนู Ticket  (ไฟล์ img/ticket.gif)
 };
 
 const LINKS = {
@@ -78,16 +78,13 @@ const buttons = (...defs) => new ActionRowBuilder().addComponents(
   defs.map(([id, label, style]) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style))
 );
 
-const claimMenu = () => {
-  const { url, file } = imageInfo(IMAGES.claim);
-  const embed = new EmbedBuilder().setColor(COLOR).setTitle('🎖️ รับยศ Saling Taek').setDescription('กดปุ่มด้านล่างเพื่อรับยศ');
-  if (url) embed.setImage(url);
-  return {
-    embeds: [embed],
-    files: file ? [file] : [],
-    components: [buttons(['claim:start', 'รับยศ', ButtonStyle.Primary])]
-  };
-};
+const claimMenu = () => ({
+  embeds: [withImage(
+    new EmbedBuilder().setColor(COLOR).setTitle('🎖️ รับยศ Saling Taek').setDescription('กดปุ่มด้านล่างเพื่อรับยศ'),
+    IMAGES.claim
+  )],
+  components: [buttons(['claim:start', 'รับยศ', ButtonStyle.Primary])]
+});
 
 // ชื่อคำสั่ง (หลังเครื่องหมาย !) -> เมนู
 const MENUS = {
