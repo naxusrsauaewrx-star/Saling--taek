@@ -439,11 +439,19 @@ if (!BOT_TOKEN) {
           // 2) ส่ง DM
           const members = await guild.members.fetch();
           let ok = 0, fail = 0, skipped = 0;
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
           for (const m of members.values()) {
-            if (m.user.bot || DM_EXCLUDE_IDS.has(m.id)) { skipped++; continue; }
-            try { await m.send(DM_TEXT); ok++; }
-            catch { fail++; }   // ปิดรับ DM หรือบล็อกบอท
-            await new Promise(r => setTimeout(r, 1500)); // กัน rate limit
+            if (DM_EXCLUDE_IDS.has(m.id)) { skipped++; continue; } // ห้ามส่งเด็ดขาด
+            let sent = false;
+            for (let attempt = 0; attempt < 2 && !sent; attempt++) {
+              try { await m.send(DM_TEXT); sent = true; }
+              catch (e) {
+                if (e.code === 50007 || m.user.bot) break; // ปิดรับ DM / เป็นบอท ลองซ้ำก็ไม่สำเร็จ
+                await sleep(3000);                          // error อื่น (เช่น rate limit) รอแล้วลองอีกครั้ง
+              }
+            }
+            sent ? ok++ : fail++;
+            await sleep(1500); // กัน rate limit
           }
           await msg.channel.send(`ส่ง DM เสร็จแล้ว ✅\nสำเร็จ ${ok} • ส่งไม่ได้ ${fail} • ข้าม ${skipped}`);
         } catch (e) {
