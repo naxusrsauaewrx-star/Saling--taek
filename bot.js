@@ -690,8 +690,8 @@ async function rqDecide(i) {
     PENDING.delete(`${roleId}:${userId}`);
     return i.update({ embeds: [note('ยศนี้ถูกลบไปแล้ว', 0x99aab5)], components: [], content: '' });
   }
-  if (i.user.id !== reg.ownerId && !i.member.permissions.has(PermissionFlagsBits.Administrator))
-    return i.reply(eph({ embeds: [note('ปุ่มนี้ใช้ได้เฉพาะเจ้าของยศเท่านั้น')] }));
+  if (i.user.id !== reg.ownerId) // เฉพาะคนที่สร้างยศเท่านั้น (แอดมินก็กดไม่ได้)
+    return i.reply(eph({ embeds: [note('ปุ่มนี้ใช้ได้เฉพาะเจ้าของยศที่สร้างยศนี้เท่านั้น')] }));
 
   await i.deferUpdate();
   PENDING.delete(`${roleId}:${userId}`);
