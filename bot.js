@@ -3,7 +3,8 @@ require('dotenv').config();
 const {
   Client, GatewayIntentBits, Events, EmbedBuilder,
   ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, AttachmentBuilder,
-  PermissionFlagsBits, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle
+  PermissionFlagsBits, ChannelType, ModalBuilder, TextInputBuilder, TextInputStyle,
+  StringSelectMenuBuilder, StringSelectMenuOptionBuilder, OverwriteType
 } = require('discord.js');
 const path = require('path');
 const fs = require('fs');
@@ -40,15 +41,6 @@ const LINKS = {
   gang: 'https://agent-6b1ff7fb9d52983a8fb4--superb-cendol-0e0f77.netlify.app/saling-taek/'
 };
 
-// ---------- ระบบ !ส่งdm (ปิดเซิร์ฟ + ส่ง DM แจ้งย้าย) ----------
-const DM_GUILD_ID = '1457015951395389557';          // เซิร์ฟที่จะใช้คำสั่ง !ส่งdm
-const DM_MEMBER_ROLE_ID = '1457023094727245844';    // ยศสมาชิกที่จะถูกปิดไม่ให้เห็นห้อง
-const DM_EXCLUDE_IDS = new Set(['1306554575829995593']); // ห้ามส่ง DM หาเด็ดขาด
-const DM_TEXT =
-  'ขออภัยในความไม่สะดวก Discord Lopez Server นี้ได้ปิดลงแล้ว ขออณุญาตแจ้งให้ทราบว่าทางเราได้ทำการย้าย Server ไปที่ Server Saling  taek ' +
-  'หากท่านประสงค์ต้องการที่จะเข้าร่วม สามารถกดเข้าร่วมได้เลย\n' +
-  'https://discord.gg/prZtZmYntS';
-let dmBroadcastRunning = false;
 // =======================================================
 
 const imageUrl = v => (!v ? null : v.startsWith('http') ? v : v.startsWith('/') ? SITE + v : null);
@@ -379,15 +371,432 @@ async function handleTicketModal(i) {
   });
 }
 
+// ================= ระบบสร้างยศ / ห้องเสียงส่วนตัว / ขอยศ =================
+const SYS_IMG = { createRole: 'local:createrole.gif', voiceRoom: 'local:voiceroom.jpg', requestRole: 'local:requestrole.gif' };
+const SYS_COLOR = { createRole: 0xc1121f, voiceRoom: 0xf2a7c3, requestRole: 0xe0707f };
+const REQUEST_CHANNEL_ID = '1582574813703315536';   // ห้องที่ส่งคำขอยศไปให้เจ้าของยศ
+const VOICE_ALWAYS_ROLE_ID = '1582335770579050536'; // ยศที่ได้สิทธิ์ทุกห้องเสียงที่สร้าง
+const VOICE_CATEGORY_ID = env('VOICE_CATEGORY_ID'); // (ไม่บังคับ) ถ้าไม่ตั้ง จะสร้างในหมวดหมู่เดียวกับห้องที่โพสต์เมนู
+const ROOM_IDLE_MS = 3 * 24 * 60 * 60 * 1000;       // ไม่มีใครเข้าห้อง 3 วัน -> ลบ
+const MAX_ROLES_PER_USER = 5;                       // สร้างยศได้คนละกี่ยศ
+const MAX_ROOMS_PER_USER = 1;                       // สร้างห้องได้คนละกี่ห้อง
+const MAX_MENUS_PER_GUILD = 10;                     // เมนู !ขอยศ ที่อัปเดตอัตโนมัติ (เก่าสุดจะเลิกอัปเดต)
+
+// ---------- เก็บข้อมูล (data/system.json) ----------
+const SYS_FILE = path.join(DATA_DIR, 'system.json');
+const SYS = (() => {
+  try { const d = JSON.parse(fs.readFileSync(SYS_FILE, 'utf8')); return { roles: d.roles || {}, rooms: d.rooms || {}, menus: d.menus || [] }; }
+  catch { return { roles: {}, rooms: {}, menus: [] }; }
+})();
+const saveSys = () => {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(SYS_FILE, JSON.stringify(SYS, null, 2)); }
+  catch (e) { console.error('บันทึก system.json ไม่สำเร็จ:', e.message); }
+};
+
+// ---------- ตัวช่วย ----------
+const eph = o => ({ ...o, flags: MessageFlags.Ephemeral });
+const note = (text, color = 0xed4245) => new EmbedBuilder().setColor(color).setDescription(text);
+const row = (...c) => new ActionRowBuilder().addComponents(...c);
+const input = (id, label, placeholder, max, required, min = 1) =>
+  row(new TextInputBuilder().setCustomId(id).setLabel(label).setPlaceholder(placeholder)
+    .setStyle(TextInputStyle.Short).setMaxLength(max).setMinLength(required ? min : 0).setRequired(required));
+const withPic = (embed, image) => {
+  const { url, file } = imageInfo(image);
+  if (url) embed.setImage(url);
+  return file ? [file] : [];
+};
+const parseColor = s => {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((s || '').trim());
+  if (!m) return null;
+  let h = m[1]; if (h.length === 3) h = [...h].map(c => c + c).join('');
+  return parseInt(h, 16) || 0x000001; // 0 = สีเริ่มต้นของ Discord จึงใช้ 1 แทนดำ
+};
+const ownedRoles = (guild, userId) => Object.entries(SYS.roles)
+  .filter(([id, r]) => r.guildId === guild.id && r.ownerId === userId && guild.roles.cache.has(id))
+  .sort((a, b) => a[1].createdAt - b[1].createdAt);
+const allRoles = guild => Object.entries(SYS.roles)
+  .filter(([id, r]) => r.guildId === guild.id && guild.roles.cache.has(id))
+  .sort((a, b) => a[1].createdAt - b[1].createdAt);
+const ownedRooms = (guild, userId) => Object.entries(SYS.rooms)
+  .filter(([id, r]) => r.guildId === guild.id && r.ownerId === userId && guild.channels.cache.has(id))
+  .sort((a, b) => a[1].createdAt - b[1].createdAt);
+const roleName = (guild, id) => guild.roles.cache.get(id)?.name ?? SYS.roles[id]?.name ?? 'ยศ';
+const ownerName = (guild, id) => guild.members.cache.get(id)?.displayName ?? 'สมาชิก';
+
+const roleSelect = (guild, customId, placeholder, entries, { multi = false, defaults = [], withOwner = false } = {}) =>
+  row(new StringSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder)
+    .setMinValues(multi ? 0 : 1).setMaxValues(multi ? Math.max(1, entries.length) : 1)
+    .addOptions(entries.map(([id, r]) => {
+      const o = new StringSelectMenuOptionBuilder().setLabel(roleName(guild, id).slice(0, 100)).setValue(id).setDefault(defaults.includes(id));
+      if (withOwner) o.setDescription(`เจ้าของ: ${ownerName(guild, r.ownerId)}`.slice(0, 100));
+      return o;
+    })));
+
+// ---------- เมนู ----------
+const createRoleMenu = () => {
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.createRole).setTitle('🎴 ┃ สร้างยศของคุณเอง').setDescription(
+    `กดปุ่มด้านล่างเพื่อสร้างยศของคุณ\n${LINE}\n` +
+    `**1. ┃ กดปุ่ม** สร้างยศของคุณ\n**2. ┃ ใส่ชื่อยศ** และโค้ดสี เช่น \`#FF66AA\`\n**3. ┃ กดสร้าง** รับยศทันที\n${LINE}\n` +
+    `💡 ยศที่สร้างจะถูกบันทึก ใช้ได้กับ \`!สร้างห้องเสียง\` และ \`!ขอยศ\``);
+  const files = withPic(embed, SYS_IMG.createRole);
+  return { embeds: [embed], files, components: [buttons(['cr:open', '✨ สร้างยศของคุณ', ButtonStyle.Danger])] };
+};
+
+const voiceMenu = () => {
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.voiceRoom).setTitle('🌙 ┃ ห้องเสียงส่วนตัวของคุณ').setDescription(
+    `กดปุ่มข้างล่างเพื่อสร้างห้องเสียงส่วนตัวของคุณ\n${LINE}\n` +
+    `🔊 **สร้างห้อง** ┃ ตั้งชื่อห้อง + อิโมจิ แล้วเลือกยศที่เห็นห้อง\n🎭 **ยศที่เห็นห้อง** ┃ แก้ยศที่เห็นห้องของคุณภายหลัง\n${LINE}\n` +
+    `⚠️ หากไม่มีใครเข้าห้องภายใน **3 วัน** ระบบจะลบห้องเพื่อป้องกันดิสรก\n` +
+    `💡 แนะนำให้สร้างยศก่อนสร้างห้อง (\`!สร้างยศ\`)`);
+  const files = withPic(embed, SYS_IMG.voiceRoom);
+  return {
+    embeds: [embed], files,
+    components: [buttons(['vr:create', '🔊 สร้างห้อง', ButtonStyle.Success], ['vr:roles', '🎭 ยศที่เห็นห้อง', ButtonStyle.Secondary])]
+  };
+};
+
+const requestMenu = guild => {
+  const list = allRoles(guild);
+  let lines = [], len = 0;
+  for (const [n, [id, r]] of list.entries()) {
+    const line = `\`${String(n + 1).padStart(2, '0')}\` <@&${id}> ┃ 👑 <@${r.ownerId}>`;
+    if (len + line.length > 3300) { lines.push(`*…และอีก ${list.length - n} ยศ*`); break; }
+    lines.push(line); len += line.length + 1;
+  }
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.requestRole).setTitle('🎫 ┃ ขอยศเพื่อเห็นห้อง').setDescription(
+    `กดปุ่มข้างล่างเพื่อเลือกยศเห็นห้อง\n${LINE}\n**ยศที่สามารถเห็นห้องได้คือ**\n\n` +
+    (lines.length ? lines.join('\n') : '*ยังไม่มียศในระบบ สร้างได้ที่ `!สร้างยศ`*') +
+    `\n${LINE}\n*รายชื่อยศอัปเดตอัตโนมัติเมื่อมีคนสร้างยศใหม่*`
+  ).setFooter({ text: `ทั้งหมด ${list.length} ยศ` });
+  const files = withPic(embed, SYS_IMG.requestRole);
+  return { embeds: [embed], files, components: [buttons(['rq:open', '🎫 เลือกยศที่ต้องการ', ButtonStyle.Primary])] };
+};
+
+// อัปเดตเมนู !ขอยศ ทุกอันที่เคยโพสต์ไว้ (เรียกเมื่อมียศเพิ่ม/ลบ)
+async function refreshRequestMenus(guild) {
+  const p = requestMenu(guild);
+  let changed = false;
+  for (const m of SYS.menus.filter(x => x.guildId === guild.id)) {
+    try {
+      const ch = await guild.channels.fetch(m.channelId);
+      const msg = await ch.messages.fetch(m.messageId);
+      await msg.edit({ embeds: p.embeds, components: p.components });
+    } catch (e) {
+      if ([10003, 10008].includes(e.code)) { SYS.menus = SYS.menus.filter(x => x !== m); changed = true; }
+      else console.error('อัปเดตเมนูขอยศไม่สำเร็จ:', e.message);
+    }
+  }
+  if (changed) saveSys();
+}
+const registerRequestMenu = (msg) => {
+  SYS.menus.push({ guildId: msg.guild.id, channelId: msg.channel.id, messageId: msg.id });
+  const mine = SYS.menus.filter(x => x.guildId === msg.guild.id);
+  if (mine.length > MAX_MENUS_PER_GUILD) SYS.menus = SYS.menus.filter(x => !mine.slice(0, mine.length - MAX_MENUS_PER_GUILD).includes(x));
+  saveSys();
+};
+
+// ---------- !สร้างยศ ----------
+async function crOpen(i) {
+  if (ownedRoles(i.guild, i.user.id).length >= MAX_ROLES_PER_USER)
+    return i.reply(eph({ embeds: [note(`คุณสร้างยศครบ ${MAX_ROLES_PER_USER} ยศแล้ว`)] }));
+  return i.showModal(new ModalBuilder().setCustomId('crm:create').setTitle('✨ สร้างยศของคุณ').addComponents(
+    input('name', 'ชื่อยศ', 'เช่น ก๊วนปาร์ตี้', 50, true),
+    input('color', 'โค้ดสี (HEX)', '#FF66AA', 7, true, 3)
+  ));
+}
+
+async function crCreate(i) {
+  await i.deferReply({ flags: MessageFlags.Ephemeral });
+  const guild = i.guild;
+  const name = i.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim();
+  const color = parseColor(i.fields.getTextInputValue('color'));
+  if (!name) return i.editReply({ embeds: [note('กรุณาใส่ชื่อยศ')] });
+  if (color === null) return i.editReply({ embeds: [note('โค้ดสีไม่ถูกต้อง ใช้รูปแบบ HEX เช่น `#FF66AA`')] });
+  if (ownedRoles(guild, i.user.id).length >= MAX_ROLES_PER_USER)
+    return i.editReply({ embeds: [note(`คุณสร้างยศครบ ${MAX_ROLES_PER_USER} ยศแล้ว`)] });
+  if (allRoles(guild).some(([id]) => roleName(guild, id).toLowerCase() === name.toLowerCase()))
+    return i.editReply({ embeds: [note('มียศชื่อนี้อยู่ในระบบแล้ว ลองใช้ชื่ออื่นนะ')] });
+
+  const role = await guild.roles.create({ name, color, permissions: [], mentionable: false, reason: `สร้างโดย ${i.user.tag} (!สร้างยศ)` });
+  SYS.roles[role.id] = { guildId: guild.id, ownerId: i.user.id, name: role.name, createdAt: Date.now() };
+  saveSys();
+  await i.member.roles.add(role).catch(e => console.error('ให้ยศไม่สำเร็จ:', e.message));
+  await i.editReply({ embeds: [new EmbedBuilder().setColor(color).setTitle('🎉 สร้างยศสำเร็จ')
+    .setDescription(`ยศ <@&${role.id}> ถูกสร้างและมอบให้คุณแล้ว\n\nไปสร้างห้องเสียงได้ที่ \`!สร้างห้องเสียง\``)] });
+  refreshRequestMenus(guild).catch(() => {});
+}
+
+// ---------- !สร้างห้องเสียง ----------
+const drafts = new Map(); // userId -> { name, emoji, roleIds }
+const pickEmoji = raw => {
+  raw = (raw || '').trim();
+  if (!raw) return '🔒';
+  const first = typeof Intl.Segmenter === 'function'
+    ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(raw)][0].segment : [...raw][0];
+  return /\p{Extended_Pictographic}/u.test(first) ? first : '🔒';
+};
+const roomTitle = (emoji, name) => `${emoji} │・${name}`.slice(0, 100);
+
+const draftPayload = (guild, userId) => {
+  const d = drafts.get(userId);
+  const mine = ownedRoles(guild, userId).slice(0, 25);
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.voiceRoom).setTitle('🔊 ตรวจสอบก่อนสร้างห้อง').setDescription(
+    `**ชื่อห้อง** ┃ ${roomTitle(d.emoji, d.name)}\n` +
+    `**ยศที่เห็นห้อง** ┃ ${d.roleIds.length ? d.roleIds.map(id => `<@&${id}>`).join(' ') : '*ยังไม่ได้เลือก*'}\n\n` +
+    (mine.length ? 'เลือกยศที่ต้องการให้เห็นและเข้าห้องได้ แล้วกด **สร้างห้อง**'
+      : '*คุณยังไม่มียศของตัวเอง (แนะนำให้สร้างยศก่อนด้วย `!สร้างยศ`) หรือกดสร้างห้องไปก่อนแล้วมาเลือกยศทีหลังที่ปุ่ม "ยศที่เห็นห้อง" ได้*'));
+  const comps = [];
+  if (mine.length) comps.push(roleSelect(guild, 'vr:pick', 'เลือกยศที่เห็นห้อง', mine, { multi: true, defaults: d.roleIds }));
+  comps.push(buttons(['vr:confirm', '✅ สร้างห้อง', ButtonStyle.Success], ['vr:cancel', 'ยกเลิก', ButtonStyle.Secondary]));
+  return { embeds: [embed], components: comps };
+};
+
+async function vrOpen(i) {
+  const mine = ownedRooms(i.guild, i.user.id);
+  if (mine.length >= MAX_ROOMS_PER_USER)
+    return i.reply(eph({ embeds: [note(`คุณมีห้องเสียงอยู่แล้ว <#${mine[0][0]}>\nถ้าอยากสร้างใหม่ ต้องรอให้ห้องเดิมถูกลบก่อน`)] }));
+  return i.showModal(new ModalBuilder().setCustomId('vrm:create').setTitle('🔊 สร้างห้องเสียง').addComponents(
+    input('name', 'ชื่อห้อง', 'เช่น ห้องคุยเล่น', 40, true),
+    input('emoji', 'อิโมจิหน้าห้อง (ไม่ใส่ = 🔒)', '🔒', 16, false)
+  ));
+}
+
+async function vrModal(i) {
+  const name = i.fields.getTextInputValue('name').replace(/\s+/g, ' ').trim();
+  if (!name) return i.reply(eph({ embeds: [note('กรุณาใส่ชื่อห้อง')] }));
+  drafts.set(i.user.id, { name, emoji: pickEmoji(i.fields.getTextInputValue('emoji')), roleIds: [] });
+  return i.reply(eph(draftPayload(i.guild, i.user.id)));
+}
+
+async function vrPick(i) {
+  const d = drafts.get(i.user.id);
+  if (!d) return i.update({ embeds: [note('หมดเวลาแล้ว กรุณากดสร้างห้องใหม่อีกครั้ง')], components: [] });
+  const owned = new Set(ownedRoles(i.guild, i.user.id).map(([id]) => id));
+  d.roleIds = i.values.filter(id => owned.has(id));
+  return i.update(draftPayload(i.guild, i.user.id));
+}
+
+async function vrCancel(i) {
+  drafts.delete(i.user.id);
+  return i.update({ embeds: [note('ยกเลิกการสร้างห้องแล้ว', 0x99aab5)], components: [] });
+}
+
+const VIEW_PERMS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak,
+  PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory];
+
+async function vrConfirm(i) {
+  await i.deferUpdate();
+  const guild = i.guild, userId = i.user.id;
+  const d = drafts.get(userId);
+  if (!d) return i.editReply({ embeds: [note('หมดเวลาแล้ว กรุณากดสร้างห้องใหม่อีกครั้ง')], components: [] });
+  if (ownedRooms(guild, userId).length >= MAX_ROOMS_PER_USER)
+    return i.editReply({ embeds: [note('คุณมีห้องเสียงอยู่แล้ว')], components: [] });
+
+  const me = guild.members.me ?? await guild.members.fetchMe();
+  const owned = new Set(ownedRoles(guild, userId).map(([id]) => id));
+  const roleIds = d.roleIds.filter(id => owned.has(id));
+  const overwrites = [
+    { id: guild.id, type: OverwriteType.Role, deny: [PermissionFlagsBits.ViewChannel] },
+    { id: me.id, type: OverwriteType.Member, allow: [...VIEW_PERMS, PermissionFlagsBits.ManageChannels] },
+    { id: userId, type: OverwriteType.Member, allow: [...VIEW_PERMS, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.MuteMembers] },
+    ...roleIds.map(id => ({ id, type: OverwriteType.Role, allow: VIEW_PERMS }))
+  ];
+  if (guild.roles.cache.has(VOICE_ALWAYS_ROLE_ID)) overwrites.push({ id: VOICE_ALWAYS_ROLE_ID, type: OverwriteType.Role, allow: VIEW_PERMS });
+  else console.error('!! ไม่พบยศ VOICE_ALWAYS_ROLE_ID ในเซิร์ฟ จึงไม่ได้ใส่ยศนี้ในห้อง');
+
+  const parent = VOICE_CATEGORY_ID || i.channel?.parentId || undefined;
+  const ch = await guild.channels.create({
+    name: roomTitle(d.emoji, d.name), type: ChannelType.GuildVoice, parent,
+    permissionOverwrites: overwrites, reason: `ห้องเสียงส่วนตัวของ ${i.user.tag}`
+  });
+  SYS.rooms[ch.id] = { guildId: guild.id, ownerId: userId, roleIds, name: d.name, createdAt: Date.now(), lastActive: Date.now() };
+  saveSys();
+  drafts.delete(userId);
+  return i.editReply({ embeds: [new EmbedBuilder().setColor(0x57f287).setTitle('✅ สร้างห้องเสียงสำเร็จ').setDescription(
+    `ห้องของคุณคือ <#${ch.id}>\n**ยศที่เห็นห้อง** ┃ ${roleIds.length ? roleIds.map(id => `<@&${id}>`).join(' ') : '*ยังไม่มี*'}\n\n` +
+    `⚠️ หากไม่มีใครเข้าห้องภายใน 3 วัน ห้องจะถูกลบอัตโนมัติ`)], components: [] });
+}
+
+const roomRolesPayload = (guild, userId) => {
+  const [roomId, room] = ownedRooms(guild, userId).at(-1);
+  const mine = ownedRoles(guild, userId).slice(0, 25);
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.voiceRoom).setTitle('🎭 ยศที่เห็นห้อง').setDescription(
+    `ห้อง <#${roomId}>\n**ยศที่เห็นห้องตอนนี้** ┃ ${room.roleIds.length ? room.roleIds.map(id => `<@&${id}>`).join(' ') : '*ไม่มี*'}\n\nเลือกยศใหม่จากเมนูด้านล่าง (บันทึกทันที)`);
+  return { embeds: [embed], components: [roleSelect(guild, 'vr:edit', 'เลือกยศที่เห็นห้อง', mine, { multi: true, defaults: room.roleIds })] };
+};
+
+async function vrRolesOpen(i) {
+  if (!ownedRooms(i.guild, i.user.id).length)
+    return i.reply(eph({ embeds: [note('คุณยังไม่มีห้องเสียง กดปุ่ม "สร้างห้อง" ก่อนนะ')] }));
+  if (!ownedRoles(i.guild, i.user.id).length)
+    return i.reply(eph({ embeds: [note('คุณยังไม่มียศของตัวเอง สร้างได้ที่ `!สร้างยศ`')] }));
+  return i.reply(eph(roomRolesPayload(i.guild, i.user.id)));
+}
+
+async function vrEdit(i) {
+  await i.deferUpdate();
+  const guild = i.guild;
+  const rooms = ownedRooms(guild, i.user.id);
+  if (!rooms.length) return i.editReply({ embeds: [note('ไม่พบห้องของคุณ')], components: [] });
+  const [roomId, room] = rooms.at(-1);
+  const ch = guild.channels.cache.get(roomId);
+  const owned = new Set(ownedRoles(guild, i.user.id).map(([id]) => id));
+  const next = i.values.filter(id => owned.has(id));
+  for (const id of room.roleIds.filter(id => !next.includes(id))) await ch.permissionOverwrites.delete(id).catch(() => {});
+  for (const id of next.filter(id => !room.roleIds.includes(id)))
+    await ch.permissionOverwrites.edit(id, Object.fromEntries(['ViewChannel', 'Connect', 'Speak', 'SendMessages', 'ReadMessageHistory'].map(k => [k, true])));
+  room.roleIds = next; saveSys();
+  return i.editReply(roomRolesPayload(guild, i.user.id));
+}
+
+// ---------- !ขอยศ ----------
+const PENDING = new Set(); // `${roleId}:${userId}`
+async function rqOpen(i) {
+  const have = i.member.roles.cache;
+  const entries = allRoles(i.guild).filter(([id, r]) => r.ownerId !== i.user.id && !have.has(id)).slice(0, 100);
+  if (!entries.length) return i.reply(eph({ embeds: [note('ตอนนี้ไม่มียศให้ขอ (คุณมีครบแล้ว หรือยังไม่มีใครสร้างยศ)', 0x99aab5)] }));
+  const rows = [];
+  for (let n = 0; n < entries.length; n += 25)
+    rows.push(roleSelect(i.guild, `rq:pick:${n / 25}`, entries.length > 25 ? `เลือกยศ (กลุ่ม ${n / 25 + 1})` : 'เลือกยศที่ต้องการ', entries.slice(n, n + 25), { withOwner: true }));
+  return i.reply(eph({ embeds: [note('เลือกยศที่ต้องการขอ เจ้าของยศจะได้รับคำขอของคุณ', SYS_COLOR.requestRole)], components: rows }));
+}
+
+async function rqPick(i) {
+  await i.deferUpdate();
+  const guild = i.guild, roleId = i.values[0], reg = SYS.roles[roleId];
+  const fail = t => i.editReply({ embeds: [note(t)], components: [] });
+  if (!reg || !guild.roles.cache.has(roleId)) return fail('ไม่พบยศนี้แล้ว');
+  if (i.member.roles.cache.has(roleId)) return fail('คุณมียศนี้อยู่แล้ว');
+  const key = `${roleId}:${i.user.id}`;
+  if (PENDING.has(key)) return fail('คุณขอยศนี้ไปแล้ว กรุณารอเจ้าของยืนยัน');
+  const ch = await guild.channels.fetch(REQUEST_CHANNEL_ID).catch(() => null);
+  if (!ch?.isTextBased()) return fail('ส่งคำขอไม่ได้ (ไม่พบห้องรับคำขอ) กรุณาแจ้งแอดมิน');
+
+  const embed = new EmbedBuilder().setColor(SYS_COLOR.requestRole).setTitle('🎫 คำขอยศใหม่')
+    .setDescription(`<@${reg.ownerId}> สมาชิก <@${i.user.id}> ได้ขอยศ <@&${roleId}> เพื่อเห็นและเข้าห้องของคุณ\n\n**ต้องการให้เขาเห็นห้องหรือไม่?**`)
+    .setThumbnail(i.member.displayAvatarURL());
+  await ch.send({
+    content: `🔔 <@${reg.ownerId}>`, embeds: [embed], allowedMentions: { users: [reg.ownerId] },
+    components: [buttons([`rq:ok:${roleId}:${i.user.id}`, '✅ ต้องการ', ButtonStyle.Success], [`rq:no:${roleId}:${i.user.id}`, '❌ ไม่ต้องการ', ButtonStyle.Danger])]
+  });
+  PENDING.add(key);
+  return i.editReply({ embeds: [note(`คุณได้ทำการขอยศ <@&${roleId}> แล้ว\nกรุณารอเจ้าของห้องยืนยัน`, 0x57f287)], components: [] });
+}
+
+async function rqDecide(i) {
+  const [, action, roleId, userId] = i.customId.split(':');
+  const guild = i.guild, reg = SYS.roles[roleId];
+  if (!reg || !guild.roles.cache.has(roleId)) {
+    PENDING.delete(`${roleId}:${userId}`);
+    return i.update({ embeds: [note('ยศนี้ถูกลบไปแล้ว', 0x99aab5)], components: [], content: '' });
+  }
+  if (i.user.id !== reg.ownerId && !i.member.permissions.has(PermissionFlagsBits.Administrator))
+    return i.reply(eph({ embeds: [note('ปุ่มนี้ใช้ได้เฉพาะเจ้าของยศเท่านั้น')] }));
+
+  await i.deferUpdate();
+  PENDING.delete(`${roleId}:${userId}`);
+  const base = EmbedBuilder.from(i.message.embeds[0]);
+
+  if (action === 'no') {
+    base.setColor(0xed4245).setDescription(`${base.data.description.split('\n\n')[0]}\n\n❌ **ไม่อนุญาต** ┃ โดย <@${i.user.id}>`);
+    return i.editReply({ content: '', embeds: [base], components: [] });
+  }
+
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (!member) {
+    base.setColor(0x99aab5).setDescription(`${base.data.description.split('\n\n')[0]}\n\n⚠️ ผู้ขอออกจากเซิร์ฟเวอร์ไปแล้ว`);
+    return i.editReply({ content: '', embeds: [base], components: [] });
+  }
+  await member.roles.add(roleId, `เจ้าของยศอนุญาต (!ขอยศ)`);
+
+  const rooms = Object.entries(SYS.rooms).filter(([id, r]) => r.guildId === guild.id && r.roleIds.includes(roleId) && guild.channels.cache.has(id));
+  base.setColor(0x57f287).setDescription(
+    `${base.data.description.split('\n\n')[0]}\n\n✅ **อนุญาตแล้ว** ┃ โดย <@${i.user.id}>` +
+    (rooms.length ? '' : '\nℹ️ ยังไม่มีห้องเสียงที่ใช้ยศนี้'));
+  await i.editReply({ content: '', embeds: [base], components: [] });
+
+  for (const [id] of rooms) {
+    const vc = guild.channels.cache.get(id);
+    await vc.send({
+      content: `<@${userId}> เจ้าของห้องอนุญาตให้คุณเห็นและเข้าร่วมห้องแล้ว คุณสามารถเข้าร่วมห้องนี้ได้แล้ว`,
+      allowedMentions: { users: [userId] }
+    }).catch(e => console.error('ส่งข้อความในห้องเสียงไม่สำเร็จ:', e.message));
+  }
+}
+
+// ---------- ตัวจัดการ interaction ของระบบนี้ ----------
+const SYS_HANDLERS = {
+  'cr:open': crOpen, 'crm:create': crCreate,
+  'vr:create': vrOpen, 'vrm:create': vrModal, 'vr:pick': vrPick, 'vr:confirm': vrConfirm,
+  'vr:cancel': vrCancel, 'vr:roles': vrRolesOpen, 'vr:edit': vrEdit, 'rq:open': rqOpen
+};
+async function handleSystem(i) {
+  const id = i.customId || '';
+  const h = SYS_HANDLERS[id] || (id.startsWith('rq:pick:') ? rqPick : /^rq:(ok|no):/.test(id) ? rqDecide : null);
+  if (!h) return false;
+  if (!i.guild) return true;
+  try { await h(i); }
+  catch (e) {
+    console.error(`ระบบ ${id} ผิดพลาด:`, e.message);
+    const msg = /Missing Permissions|Missing Access/i.test(e.message)
+      ? 'บอทไม่มีสิทธิ์พอ (ต้องมี Manage Roles / Manage Channels และยศบอทต้องอยู่สูงกว่า) กรุณาแจ้งแอดมิน'
+      : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+    const out = { embeds: [note(msg)], components: [] };
+    if (i.deferred || i.replied) await i.editReply(out).catch(() => {});
+    else await i.reply(eph(out)).catch(() => {});
+  }
+  return true;
+}
+
+// ล้างห้องเสียงที่ไม่มีคนเข้าเกิน 3 วัน
+async function cleanupRooms(bot) {
+  let changed = false;
+  const now = Date.now();
+  for (const [id, r] of Object.entries(SYS.rooms)) {
+    try {
+      const guild = bot.guilds.cache.get(r.guildId);
+      if (!guild) continue;
+      let ch;
+      try { ch = await guild.channels.fetch(id); }
+      catch (e) { if (e.code === 10003) { delete SYS.rooms[id]; changed = true; } continue; }
+      if (ch.members?.size > 0) { r.lastActive = now; changed = true; continue; }
+      if (now - r.lastActive >= ROOM_IDLE_MS) {
+        await ch.delete('ห้องเสียงไม่มีคนเข้าเกิน 3 วัน');
+        delete SYS.rooms[id]; changed = true;
+        console.log(`ลบห้องเสียงที่ไม่มีคนใช้: ${r.name}`);
+      }
+    } catch (e) { console.error('ล้างห้องเสียงไม่สำเร็จ:', e.message); }
+  }
+  if (changed) saveSys();
+}
+
 // ---------- เริ่มบอท ----------
 if (!BOT_TOKEN) {
   console.error('ไม่พบ BOT_TOKEN ใน Environment บอทจึงไม่ทำงาน');
 } else {
   const bot = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers]
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildVoiceStates]
   });
 
-  bot.once(Events.ClientReady, () => console.log(`บอทออนไลน์แล้ว: ${bot.user.tag}`));
+  bot.once(Events.ClientReady, () => {
+    console.log(`บอทออนไลน์แล้ว: ${bot.user.tag}`);
+    setTimeout(() => cleanupRooms(bot), 20 * 1000);
+    setInterval(() => cleanupRooms(bot), 60 * 60 * 1000);
+  });
+
+  // อัปเดตเวลาล่าสุดที่มีคนเข้าห้องเสียงส่วนตัว
+  bot.on(Events.VoiceStateUpdate, (_old, now) => {
+    const r = now.channelId && SYS.rooms[now.channelId];
+    if (r && Date.now() - r.lastActive > 60 * 1000) { r.lastActive = Date.now(); saveSys(); }
+  });
+  bot.on(Events.ChannelDelete, ch => { if (SYS.rooms[ch.id]) { delete SYS.rooms[ch.id]; saveSys(); } });
+  bot.on(Events.GuildRoleDelete, role => {
+    if (!SYS.roles[role.id]) return;
+    delete SYS.roles[role.id];
+    for (const r of Object.values(SYS.rooms)) r.roleIds = r.roleIds.filter(id => id !== role.id);
+    saveSys();
+    refreshRequestMenus(role.guild).catch(() => {});
+  });
   bot.on(Events.Error, e => console.error('บอทมี error:', e.message));
 
   // คนเข้าเซิร์ฟ
@@ -409,59 +818,6 @@ if (!BOT_TOKEN) {
   bot.on(Events.MessageCreate, async msg => {
     try {
       if (msg.author.bot || !msg.guild || !msg.content.startsWith('!')) return;
-
-      // !ส่งdm — ปิดยศสมาชิกไม่ให้เห็นห้อง แล้วส่ง DM หาทุกคนในเซิร์ฟ (ยกเว้นคนที่ห้าม)
-      if (norm(msg.content.slice(1)).toLowerCase() === 'ส่งdm') {
-        if (msg.guild.id !== DM_GUILD_ID) return;
-        if (!msg.member?.permissions.has(PermissionFlagsBits.Administrator)) {
-          return void msg.reply('คำสั่งนี้ใช้ได้เฉพาะแอดมิน (ต้องมีสิทธิ์ Administrator)');
-        }
-        if (dmBroadcastRunning) return void msg.reply('กำลังส่ง DM อยู่ รอให้เสร็จก่อนนะ');
-        dmBroadcastRunning = true;
-        try {
-          const guild = msg.guild;
-
-          // 1) ปิดการเห็นห้องของยศสมาชิก
-          const role = guild.roles.cache.get(DM_MEMBER_ROLE_ID) || await guild.roles.fetch(DM_MEMBER_ROLE_ID);
-          if (!role) return void msg.reply('ไม่พบยศสมาชิก ตรวจสอบ ID อีกครั้ง');
-          await role.setPermissions(role.permissions.remove(PermissionFlagsBits.ViewChannel), 'ปิดเซิร์ฟ (!ส่งdm)');
-          // ห้องที่ตั้งสิทธิ์ "อนุญาตให้เห็น" เฉพาะยศนี้ไว้ -> เปลี่ยนเป็นห้าม
-          let chFixed = 0;
-          for (const ch of guild.channels.cache.values()) {
-            const ow = ch.permissionOverwrites?.cache.get(role.id);
-            if (ow && ow.allow.has(PermissionFlagsBits.ViewChannel)) {
-              await ch.permissionOverwrites.edit(role, { ViewChannel: false }).catch(e => console.error('แก้สิทธิ์ห้องไม่สำเร็จ:', ch.name, e.message));
-              chFixed++;
-            }
-          }
-          await msg.reply(`ปิดยศ ${role.name} ไม่ให้เห็นห้องแล้ว ✅ (แก้สิทธิ์รายห้อง ${chFixed} ห้อง)\nกำลังส่ง DM...`);
-
-          // 2) ส่ง DM
-          const members = await guild.members.fetch();
-          let ok = 0, fail = 0, skipped = 0;
-          const sleep = ms => new Promise(r => setTimeout(r, ms));
-          for (const m of members.values()) {
-            if (DM_EXCLUDE_IDS.has(m.id)) { skipped++; continue; } // ห้ามส่งเด็ดขาด
-            let sent = false;
-            for (let attempt = 0; attempt < 2 && !sent; attempt++) {
-              try { await m.send(DM_TEXT); sent = true; }
-              catch (e) {
-                if (e.code === 50007 || m.user.bot) break; // ปิดรับ DM / เป็นบอท ลองซ้ำก็ไม่สำเร็จ
-                await sleep(3000);                          // error อื่น (เช่น rate limit) รอแล้วลองอีกครั้ง
-              }
-            }
-            sent ? ok++ : fail++;
-            await sleep(1500); // กัน rate limit
-          }
-          await msg.channel.send(`ส่ง DM เสร็จแล้ว ✅\nสำเร็จ ${ok} • ส่งไม่ได้ ${fail} • ข้าม ${skipped}`);
-        } catch (e) {
-          console.error('!ส่งdm ผิดพลาด:', e.message);
-          msg.reply('เกิดข้อผิดพลาด: ' + e.message).catch(() => {});
-        } finally {
-          dmBroadcastRunning = false;
-        }
-        return;
-      }
 
       if (GUILD_ID && msg.guild.id !== GUILD_ID) return;
 
@@ -485,6 +841,10 @@ if (!BOT_TOKEN) {
         if (cmd === 'ticket') return void msg.channel.send(ticketMenu());
       }
 
+      if (cmd === 'สร้างยศ') return void msg.channel.send(createRoleMenu());
+      if (cmd === 'สร้างห้องเสียง') return void msg.channel.send(voiceMenu());
+      if (cmd === 'ขอยศ') { const sent = await msg.channel.send(requestMenu(msg.guild)); registerRequestMenu(sent); return; }
+
       const menu = MENUS[norm(msg.content.slice(1))];
       if (menu) await msg.channel.send(menu());
     } catch (e) {
@@ -494,6 +854,7 @@ if (!BOT_TOKEN) {
 
   bot.on(Events.InteractionCreate, async i => {
     try {
+      if (await handleSystem(i)) return;
       if (i.isButton() && i.customId.startsWith('claim:')) await handleClaim(i);
       else if (i.isButton() && i.customId.startsWith('tk:')) await handleTicket(i);
       else if (i.isModalSubmit() && i.customId.startsWith('tkm:')) await handleTicketModal(i);
